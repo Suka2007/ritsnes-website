@@ -28,6 +28,9 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .searchbar{position:relative;margin:26px 0 6px}.searchbar svg{position:absolute;left:14px;top:50%;width:20px;height:20px;transform:translateY(-50%);fill:none;stroke:var(--gold);stroke-width:2.2;stroke-linecap:round}
 .searchbar input{width:100%;padding:13px 14px 13px 44px;border-radius:12px;border:1px solid var(--line);background:#0b1728;color:var(--text);font:inherit;font-size:16px;outline:none}.searchbar input:focus{border-color:var(--gold)}
 .empty{display:none;color:var(--muted);font-size:14px}
+.searchbar{display:flex;gap:8px}.searchbar input{flex:1;min-width:0}
+.searchbar button{flex:none;padding:0 16px;border:0;border-radius:12px;background:linear-gradient(#f6d98b,#c9952f);color:#1a1205;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.count{display:none;color:var(--gold);font-size:14px;font-weight:700;margin:14px 0 10px;scroll-margin-top:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}.chips a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted);background:#0b1728}.chips a:hover,.chips a:focus{color:var(--gold);border-color:var(--gold)}
 section{scroll-margin-top:14px}
 details.q{border:1px solid var(--line);border-radius:12px;background:#0b1728;margin:0 0 10px}
@@ -67,13 +70,16 @@ details.q[open] summary::after{content:"\2212"}
 
 <div class="searchbar">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-<input id="q" type="search" placeholder="Search: backup, forgot, face…" aria-label="Search help">
+<input id="q" type="search" placeholder="Search: backup, face…" aria-label="Search help">
+<button id="qbtn" type="button">Search</button>
 </div>
 <p class="empty" id="empty">No matching questions. Try another word, or write to us (see Contact).</p>
 
 <nav class="chips" aria-label="Topics">
 <a href="#start">Getting started</a><a href="#unlock">Unlock &amp; security</a><a href="#store">Safety Store</a><a href="#media">Media Store</a><a href="#applock">App Lock</a><a href="#backup">Data Backup</a><a href="#premiumfx">Premium features</a><a href="#plans">Free &amp; Premium</a><a href="#trouble">Troubleshooting</a><a href="#contact">Contact</a>
 </nav>
+<p class="count" id="count"></p>
+<div id="results"></div>
 
 <section id="start">
 <h2>Getting started</h2>
@@ -106,6 +112,9 @@ details.q[open] summary::after{content:"\2212"}
 </div></details>
 <details class="q"><summary>Why do I need to verify my email?</summary><div class="a">
 <p>Your email is used only to send one-time codes, for example when you forget your Security Answer, restore contacts, or open your backup on a computer. We do not send marketing email.</p>
+</div></details>
+<details class="q"><summary>Is there help inside the app?</summary><div class="a">
+<p>Yes. Open <strong>Menu › Help &amp; FAQ</strong>. It works without the internet and is available in English, Tamil and Hindi. On a new install, the app also offers a short, optional tour before setup.</p>
 </div></details>
 </section>
 
@@ -154,7 +163,7 @@ details.q[open] summary::after{content:"\2212"}
 <p>Tip: you may also delete the original copy in your gallery or Google Photos (and its Trash).</p>
 </div></details>
 <details class="q"><summary>What happens when I share a photo or video?</summary><div class="a">
-<p>A temporary copy is made for sharing and is removed automatically after 10 minutes.</p>
+<p>A temporary copy is made for sharing. It is removed automatically the next time you use the app, once 10 minutes have passed.</p>
 </div></details>
 <details class="q"><summary>Does audio show its name on the lock screen?</summary><div class="a">
 <p>No. Audio can play in the background, but the lock screen and notification never show the file name.</p>
@@ -273,6 +282,9 @@ details.q[open] summary::after{content:"\2212"}
 <details class="q"><summary>Garuda Vision does not recognise my face.</summary><div class="a">
 <p>Use good light and hold the phone a little closer to your face. You can always open the app with your PIN or Password.</p>
 </div></details>
+<details class="q"><summary>How does Delete All Data work?</summary><div class="a">
+<p>Open <strong>Security Settings › Delete All Data</strong>. It asks for your PIN or Password, your extra lock or face check (if you use one) and your Security Answer, then a code sent to your email (you have 3 minutes, and you can ask for a new code). A last window asks once more before anything is deleted. You can cancel at any moment, and then nothing is deleted. Your Google Drive backup is not deleted by this.</p>
+</div></details>
 <details class="q"><summary>What happens to my data if I uninstall?</summary><div class="a">
 <p>Your encrypted app folder stays on the phone, so your data comes back when you reinstall. To remove everything for good, use <strong>Security Settings › Delete All Data</strong> before uninstalling. Your Google Drive backup is not deleted by this.</p>
 </div></details>
@@ -295,23 +307,43 @@ Website: <a href="https://www.ritsnes.in">www.ritsnes.in</a> · <a href="garudag
 <footer><div class="wrap">© 2026 RITSNES INDIA SOFT TECH · Udyam Registered Micro Enterprise · Tamil Nadu, India</div></footer>
 <script>
 (function(){
-  var q=document.getElementById('q'),empty=document.getElementById('empty');
-  var items=[].slice.call(document.querySelectorAll('details.q'));
+  /* search: every typed word must be found, in any order; titles that have the words come first;
+     a long result list shows only the question titles, 1 or 2 results open by themselves */
+  var q=document.getElementById('q'),btn=document.getElementById('qbtn'),empty=document.getElementById('empty');
+  var count=document.getElementById('count'),res=document.getElementById('results');
+  var items=[].slice.call(document.querySelectorAll('main section details.q'));
   var secs=[].slice.call(document.querySelectorAll('main section'));
-  q.addEventListener('input',function(){
-    var t=q.value.trim().toLowerCase(),shown=0;
-    items.forEach(function(d){
-      var hit=!t||d.textContent.toLowerCase().indexOf(t)>-1;
-      d.style.display=hit?'':'none'; if(hit)shown++;
-      d.open=!!t&&hit;
+  function run(){
+    var t=q.value.trim().toLowerCase();
+    res.innerHTML='';
+    if(!t){
+      secs.forEach(function(s){s.style.display='';});
+      count.style.display='none';empty.style.display='none';return;
+    }
+    var words=t.split(/\s+/),hits=[];
+    items.forEach(function(d,i){
+      var title=d.querySelector('summary').textContent.toLowerCase(),all=d.textContent.toLowerCase();
+      if(words.every(function(w){return all.indexOf(w)>-1;}))
+        hits.push({d:d,i:i,s:words.filter(function(w){return title.indexOf(w)>-1;}).length});
     });
-    secs.forEach(function(s){
-      var qs=s.querySelectorAll('details.q');
-      if(!qs.length){s.style.display=t?'none':'';return;}
-      var any=[].some.call(qs,function(d){return d.style.display!=='none';});
-      s.style.display=any?'':'none';
-    });
-    empty.style.display=(t&&!shown)?'block':'none';
+    hits.sort(function(a,b){return b.s-a.s||a.i-b.i;});
+    var open=hits.length<=2;
+    hits.forEach(function(h){var c=h.d.cloneNode(true);c.open=open;res.appendChild(c);});
+    secs.forEach(function(s){s.style.display='none';});
+    count.textContent=hits.length+(hits.length===1?' question found':' questions found');
+    count.style.display=hits.length?'block':'none';
+    empty.style.display=hits.length?'none':'block';
+  }
+  function go(){
+    run();q.blur();
+    if(q.value.trim())(found()?count:empty).scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function found(){return count.style.display==='block';}
+  q.addEventListener('input',run);
+  btn.addEventListener('click',go);
+  q.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();go();}});
+  [].forEach.call(document.querySelectorAll('.chips a'),function(a){
+    a.addEventListener('click',function(){if(q.value){q.value='';run();}});
   });
 })();
 </script>
